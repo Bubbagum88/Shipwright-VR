@@ -28,6 +28,13 @@ FaultClient D_801614B8;
 
 s16 sTransitionFillTimer;
 
+// SOH [VR] Spawn heading: the first-person view keeps the headset's facing across a scene load,
+// but every scene has its own world axes, so the old facing points an arbitrary way in the new
+// scene (backwards when leaving the Temple of Time or some Kokiri houses). Play_Init records the
+// yaw Link spawned with; the scene's first first-person frame turns the view to it once.
+static bool sVrSpawnAlignPending = false;
+static s16 sVrSpawnYaw = 0;
+
 void* gDebugCutsceneScript = NULL;
 UNK_TYPE D_8012D1F4 = 0; // unused
 
@@ -600,6 +607,9 @@ void Play_Init(GameState* thisx) {
 
     player = GET_PLAYER(play);
     Camera_InitPlayerSettings(&play->mainCamera, player);
+    // SOH [VR] Spawn heading (see sVrSpawnAlignPending).
+    sVrSpawnYaw = player->actor.shape.rot.y;
+    sVrSpawnAlignPending = true;
     Camera_ChangeMode(&play->mainCamera, CAM_MODE_NORMAL);
 
     // OTRTODO: Bounds check cameraDataList to guard against scenes spawning the player with
@@ -1414,6 +1424,13 @@ void Play_Draw(PlayState* play) {
                 VR_ResetRoomscale();
                 CVarSetInteger("gVrRecenterHeading", 0);
             }
+            // Spawn heading: turn the view once so the player faces the way Link spawned. Not
+            // shape.rot.y here: the body follows the head, so when first person carried over from
+            // the last scene the update has already pinned it to the old facing.
+            if (sVrSpawnAlignPending) {
+                VR_AlignHeading(sVrSpawnYaw);
+                sVrSpawnAlignPending = false;
+            }
             sVrFirstPersonWasActive = true;
 
             Vec3f vrHead = vrPlayer->actor.world.pos;
@@ -1535,6 +1552,11 @@ void Play_Draw(PlayState* play) {
             Camera* vrCam = GET_ACTIVE_CAM(play);
             VR_SetFirstPerson(false);
             sVrFirstPersonWasActive = false;
+            // Spawn heading: the body isn't pinned to the head in third person, so a pending
+            // alignment follows Link's live facing (a scene's opening cutscene can turn him).
+            if (sVrSpawnAlignPending && GET_PLAYER(play) != NULL) {
+                sVrSpawnYaw = GET_PLAYER(play)->actor.shape.rot.y;
+            }
             // QuestShip: the title screen's flyover sits the viewer at ground level (looking the
             // wrong way showed under the terrain); lift just that camera by 1 m.
             const f32 vrTitleLift = (gSaveContext.gameMode == GAMEMODE_TITLE_SCREEN) ? VR_GetWorldScale() : 0.0f;

@@ -152,6 +152,15 @@ tasks.register("applyLibultrashipAndroidPatch") {
                         "../patches/libultraship-vr-flat-pointer.patch"
             }
         }
+
+        // QuestShip: turn the first-person view to Link's facing when a scene spawns him.
+        if (!vrOpenXrFile.text.contains("vr_request_heading_align")) {
+            exec {
+                workingDir libultrashipDir
+                commandLine "git", "apply", "--ignore-whitespace", "--whitespace=nowarn",
+                        "../patches/libultraship-vr-spawn-heading.patch"
+            }
+        }
     }
 }
 

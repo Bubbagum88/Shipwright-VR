@@ -1,0 +1,94 @@
+diff --git a/include/fast/vr_openxr.h b/include/fast/vr_openxr.h
+index 9f05894..a79ad45 100644
+--- a/include/fast/vr_openxr.h
++++ b/include/fast/vr_openxr.h
+@@ -184,6 +184,7 @@ void vr_end_stereo();
+ // HMD-driven heading (Phase 2)
+ int16_t vr_get_heading_yaw();
+ void vr_set_lockon_yaw(int16_t yaw_binang, bool active);
++void vr_request_heading_align(int16_t yaw_binang);
+ void vr_recenter_heading(int16_t link_yaw);
+ 
+ // Sub-frame interpolation factor (0..1) for the current render pass, so the camera anchor can be
+diff --git a/include/vr_interface.h b/include/vr_interface.h
+index 4bd7e3c..bf960a5 100644
+--- a/include/vr_interface.h
++++ b/include/vr_interface.h
+@@ -65,6 +65,10 @@ void    VR_RecenterHeading(int16_t linkYaw);
+ // never runs the update (cutscene, menu, unload) can't leave the world slowly rotating.
+ void VR_SetLockOnYaw(int16_t yawBinang, bool active);
+ 
++// QuestShip: turn the playspace once, on the next first-person frame, so the player's current
++// heading becomes yawBinang (Link's facing at a scene spawn). Same head-pivot turn as snap turning.
++void VR_AlignHeading(int16_t yawBinang);
++
+ // Camera unification (Phase 3). VR_GetCameraPose returns the rendered HMD pose in game-world coords
+ // (eye position + forward/up unit vectors); VR_GetCullingFovy returns a vertical FOV (degrees) wide
+ // enough to cover the binocular VR view. The game feeds these into its View so CPU-side systems
+diff --git a/src/fast/vr_interface.cpp b/src/fast/vr_interface.cpp
+index 95b0646..0106565 100644
+--- a/src/fast/vr_interface.cpp
++++ b/src/fast/vr_interface.cpp
+@@ -88,6 +88,10 @@ void VR_SetLockOnYaw(int16_t yawBinang, bool active) {
+     vr_set_lockon_yaw(yawBinang, active);
+ }
+ 
++void VR_AlignHeading(int16_t yawBinang) {
++    vr_request_heading_align(yawBinang);
++}
++
+ void VR_GetCameraPose(float eye[3], float fwd[3], float up[3]) {
+     vr_get_camera_pose(eye, fwd, up);
+ }
+diff --git a/src/fast/vr_openxr.cpp b/src/fast/vr_openxr.cpp
+index b04d653..bcc9507 100644
+--- a/src/fast/vr_openxr.cpp
++++ b/src/fast/vr_openxr.cpp
+@@ -1000,6 +1000,20 @@ void vr_set_lockon_yaw(int16_t yaw_binang, bool active) {
+     }
+ }
+ 
++// QuestShip: one-shot heading alignment. The first-person view is the raw HMD orientation carried
++// through the accumulated turn, so nothing ties it to the way Link faces in a NEW scene: every
++// scene has its own world axes, and the facing kept from the last scene points an arbitrary way
++// in the next one (backwards out of the Temple of Time). The game asks once per spawn; the next
++// first-person frame turns the world, about the head, so the heading equals the requested yaw.
++// It rides the same turn accumulation as snap turning, so the view and steering stay in agreement.
++static int16_t g_align_yaw = 0;
++static bool g_align_pending = false;
++
++void vr_request_heading_align(int16_t yaw_binang) {
++    g_align_yaw = yaw_binang;
++    g_align_pending = true;
++}
++
+ // The heading the player WILL have this frame: the raw HMD forward carried through the turn
+ // accumulated so far. vr_get_heading_yaw reads xr.views, which are still raw at the point the turn
+ // block runs (apply_turn happens further down), so the turn has to be composed in by hand here.
+@@ -2009,6 +2023,18 @@ bool vr_begin_frame() {
+         }
+     }
+ 
++    // QuestShip: a pending spawn alignment, all in one step (the scene has just faded in). Waits for
++    // a first-person stereo frame; vr_apply_snap_turn takes degrees to the player's RIGHT, which
++    // DECREASES the binang yaw, hence the negated error (as in the lock-on block below).
++    if (g_align_pending && !xr.flat_screen && xr.first_person) {
++        int16_t heading = 0;
++        if (vr_pending_heading_yaw(&heading)) {
++            const int16_t err = static_cast<int16_t>(g_align_yaw - heading);
++            vr_apply_snap_turn(-(float)err * (180.0f / 32768.0f));
++            g_align_pending = false;
++        } // else: looking straight up or down, try again next frame
++    }
++
+     // Lock-on framing (Legaiaflame's Lock On): ease the world so the lock-on target stays in front
+     // of the player. Runs AFTER artificial turning so it corrects against the turn the player just
+     // asked for rather than fighting a stale heading. The deadzone is the whole design: inside that
+@@ -3504,6 +3530,7 @@ bool vr_lookup_hand_matrix(const void*, float out[4][4]) {
+ int16_t vr_get_head_yaw() { return 0; }
+ int16_t vr_get_heading_yaw() { return 0; }
+ void vr_set_lockon_yaw(int16_t, bool) {}
++void vr_request_heading_align(int16_t) {}
+ void vr_recenter_heading(int16_t) {}
+ void vr_set_interp_alpha(float) {}
+ void vr_rebind_current_eye_target() {}
