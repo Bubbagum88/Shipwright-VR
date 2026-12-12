@@ -19,6 +19,10 @@ jobs:
       uses: actions/checkout@v4
       with:
         submodules: recursive
+    - name: Branch name for file names
+      # A branch like claude/topic has a "/", which made the APK land in a subfolder (missed by the
+      # upload glob) and is not allowed in artifact names.
+      run: echo "REF_SAFE=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
     - name: Set up JDK 17
       uses: actions/setup-java@v4
       with:
@@ -69,12 +73,12 @@ jobs:
     - name: Build APK (Quest 1 and 2)
       working-directory: Android
       env:
-        GIT_TAG: ${{ github.ref_name }}-${{ github.run_number }}
+        GIT_TAG: ${{ env.REF_SAFE }}-${{ github.run_number }}
       run: ./gradlew assembleDebug --no-daemon --stacktrace
     - name: Upload APK (Quest 1 and 2)
       uses: actions/upload-artifact@v4
       with:
-        name: quest1-oot-vr-${{ github.ref_name }}-${{ github.run_number }}
+        name: quest1-oot-vr-${{ env.REF_SAFE }}-${{ github.run_number }}
         path: Android/app/build/outputs/apk/debug/*.apk
         if-no-files-found: error
     - name: ccache stats
@@ -89,11 +93,11 @@ jobs:
     - name: Build APK (Quest 3, 3S and Pro)
       working-directory: Android
       env:
-        GIT_TAG: ${{ github.ref_name }}-${{ github.run_number }}
+        GIT_TAG: ${{ env.REF_SAFE }}-${{ github.run_number }}
       run: ./gradlew assembleDebug --no-daemon --stacktrace
     - name: Upload APK (Quest 3, 3S and Pro)
       uses: actions/upload-artifact@v4
       with:
-        name: quest3-oot-vr-${{ github.ref_name }}-${{ github.run_number }}
+        name: quest3-oot-vr-${{ env.REF_SAFE }}-${{ github.run_number }}
         path: Android/app/build/outputs/apk/debug/*.apk
         if-no-files-found: error
