@@ -1420,7 +1420,14 @@ void Play_Draw(PlayState* play) {
             // Also re-zero roomscale here so the player's current physical position maps to Link's
             // current body — must run before we read the roomscale origin for the anchor below.
             if (!sVrFirstPersonWasActive || CVarGetInteger("gVrRecenterHeading", 0)) {
-                VR_RecenterHeading(vrPlayer->actor.shape.rot.y);
+                // VR_RecenterHeading also re-measures the player's height for auto world scale, so
+                // only a manual recenter calls it. First person comes back after every cutscene,
+                // director shot and scene load, and the player may be seated or crouched then: that
+                // measurement made the world scale too large, so hands and held items drew small.
+                // The first measurement and the headset's own recenter are taken in the VR layer.
+                if (CVarGetInteger("gVrRecenterHeading", 0)) {
+                    VR_RecenterHeading(vrPlayer->actor.shape.rot.y);
+                }
                 VR_ResetRoomscale();
                 CVarSetInteger("gVrRecenterHeading", 0);
             }

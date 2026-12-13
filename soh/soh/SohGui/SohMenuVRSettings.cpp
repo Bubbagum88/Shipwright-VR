@@ -691,7 +691,8 @@ void SohMenu::AddMenuVRSettings() {
         .Options(CheckboxOptions().DefaultValue(true).Tooltip(
             "Derive world scale from your real standing eye height so you are exactly Link-sized: "
             "the ground meets your physical floor and age swaps rescale automatically. "
-            "Re-measured when you recenter or re-enter first person - stand normally when you do. "
+            "Measured once, and again when you recenter (hold the Meta/Oculus button) - stand "
+            "normally when you do. "
             "Disable to use the fixed World Scale slider instead (one true world size regardless "
             "of who is playing). Needs a runtime with floor calibration; without one the slider "
             "applies either way."));

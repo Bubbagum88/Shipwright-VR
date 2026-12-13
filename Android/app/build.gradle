@@ -161,6 +161,15 @@ tasks.register("applyLibultrashipAndroidPatch") {
                         "../patches/libultraship-vr-spawn-heading.patch"
             }
         }
+
+        // QuestShip: auto world scale keeps the player's measured height (age swaps rescale from it).
+        if (!vrOpenXrFile.text.contains("player_eye_height_m")) {
+            exec {
+                workingDir libultrashipDir
+                commandLine "git", "apply", "--ignore-whitespace", "--whitespace=nowarn",
+                        "../patches/libultraship-vr-world-scale-keep-height.patch"
+            }
+        }
     }
 }
 

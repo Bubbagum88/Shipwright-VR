@@ -1,0 +1,78 @@
+diff --git a/src/fast/vr_openxr.cpp b/src/fast/vr_openxr.cpp
+index bcc95075..fdee9920 100644
+--- a/src/fast/vr_openxr.cpp
++++ b/src/fast/vr_openxr.cpp
+@@ -135,11 +135,11 @@ static struct {
+ 
+     // Auto world scale: scale = Link's eye height (game units, pushed by the game each frame) /
+     // the player's physical eye height (meters, measured above the stage floor at calibration).
+-    // Recalibrated on first-person entry, manual recenter, and whenever Link's eye height changes
+-    // materially (child <-> adult).
++    // The player's height is measured once (first calibration, then only on a recenter); Link's
++    // eye height (child <-> adult, horse) rescales against that measurement every frame.
+     float link_eye_height_units;
+     float auto_world_scale;
+-    float calibrated_link_eye_height;
++    float player_eye_height_m;
+     bool scale_calibrated;
+     bool scale_recalibrate_requested;
+     XrSessionState session_state;
+@@ -1921,14 +1921,14 @@ bool vr_begin_frame() {
+ 
+     // Auto world scale calibration: measure the player's physical eye height above the real floor
+     // (STAGE space) and derive the scale that puts their eyes exactly at Link's eyes — which also
+-    // makes the game ground coincide with the real floor. Runs when requested (first-person entry,
+-    // manual recenter) or when Link's eye height changes materially (child <-> adult swap).
++    // makes the game ground coincide with the real floor. The measurement is the player's height,
++    // so it is taken only when nothing is measured yet or the player recenters ("I'm standing
++    // normally now"). A child <-> adult swap changes Link, not the player: it rescales from the
++    // kept measurement instead of re-measuring whatever pose the player is in at that moment
++    // (seated or crouched made the scale too large, so the hands and held items drew small).
+     if (CVarGetInteger("gVrAutoWorldScale", 1) && xr.stage_space != XR_NULL_HANDLE &&
+         xr.link_eye_height_units > 1.0f) {
+-        const bool eye_height_changed =
+-            xr.scale_calibrated &&
+-            fabsf(xr.link_eye_height_units - xr.calibrated_link_eye_height) > 2.0f;
+-        if (xr.scale_recalibrate_requested || !xr.scale_calibrated || eye_height_changed) {
++        if (xr.scale_recalibrate_requested || !xr.scale_calibrated) {
+             XrSpaceLocation stage_loc = { XR_TYPE_SPACE_LOCATION };
+             if (XR_SUCCEEDED(xrLocateSpace(xr.local_space, xr.stage_space, xr.frame_state.predictedDisplayTime,
+                                            &stage_loc)) &&
+@@ -1938,17 +1938,21 @@ bool vr_begin_frame() {
+                 // Sanity window: reject crouched/mistracked measurements rather than producing a
+                 // wild scale; the previous calibration (or the manual CVar) stays in effect.
+                 if (eye_height_m > 0.9f && eye_height_m < 2.4f) {
+-                    xr.auto_world_scale = xr.link_eye_height_units / eye_height_m;
+-                    xr.auto_world_scale = fminf(fmaxf(xr.auto_world_scale, 10.0f), 100.0f);
+-                    xr.calibrated_link_eye_height = xr.link_eye_height_units;
++                    xr.player_eye_height_m = eye_height_m;
+                     xr.scale_calibrated = true;
+                     xr.scale_recalibrate_requested = false;
+-                    spdlog::info("[VR] World scale calibrated: {:.1f} units/m (eye {:.0f} units / {:.2f} m)",
+-                                 xr.auto_world_scale, xr.link_eye_height_units, eye_height_m);
++                    spdlog::info("[VR] World scale calibrated: player eye {:.2f} m, Link eye {:.0f} units",
++                                 eye_height_m, xr.link_eye_height_units);
+                 }
+             }
+         }
+         if (xr.scale_calibrated) {
++            const float ws = fminf(fmaxf(xr.link_eye_height_units / xr.player_eye_height_m, 10.0f), 100.0f);
++            if (fabsf(ws - xr.auto_world_scale) > 0.05f) {
++                spdlog::info("[VR] World scale {:.1f} units/m (Link eye {:.0f} units / player eye {:.2f} m)", ws,
++                             xr.link_eye_height_units, xr.player_eye_height_m);
++            }
++            xr.auto_world_scale = ws;
+             xr.world_scale = xr.auto_world_scale;
+         }
+     }
+@@ -3262,8 +3266,8 @@ void vr_recenter_heading(int16_t link_yaw) {
+ }
+ 
+ // Link's standing eye height in game units (Player_GetHeight + the player's tuned head offset),
+-// pushed by the game every first-person frame. Feeds auto world scale; a material change
+-// (child <-> adult) triggers automatic recalibration.
++// pushed by the game every first-person frame. Feeds auto world scale; a change (child <-> adult)
++// rescales against the player's kept height measurement.
+ void vr_set_link_eye_height(float units) {
+     xr.link_eye_height_units = units;
+ }
