@@ -2,7 +2,7 @@
 
 # Important Information For Quest
 
-- Runs **standalone on Meta Quest 3**. No PC, no Link cable, no streaming.
+- Runs **standalone on Meta Quest  1, 2 and 3**. No PC, no Link cable, no streaming.
 - Installed by sideloading (SideQuest). The full walkthrough is in **[QUEST.md](QUEST.md)**.
 - You need your own copy of the game (ROM). No game assets are included.
 - This is a Quest port of [Ship of Harkinian VR](https://github.com/ShinyWindow/Shipwright-VR) by ShinyWindow. For the PC VR version (DirectX 11, SteamVR), use his repo.
